@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hatch Hollow</title>
+<style>
+body{margin:0;overflow:hidden;font:18px system-ui,sans-serif;background:#8fd3f4}
+#panel{position:fixed;left:16px;bottom:16px;background:#24324a;color:#fff;padding:16px;border-radius:12px;max-width:320px}
+button{font:inherit;font-weight:700;background:#ffd23f;border:0;border-radius:8px;padding:10px 20px}
+</style>
+</head>
+<body>
+<div id="panel"><p>Hatch Hollow: swing your arms to move, punch big dinosaurs to win their eggs.</p><button id="go">Enter VR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T = THREE, V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
+const scene = new T.Scene();
+scene.background = new T.Color(0x8fd3f4);
+scene.fog = new T.Fog(0x8fd3f4, 20, 60);
+const camera = new T.PerspectiveCamera(75, innerWidth/innerHeight, .05, 100);
+camera.position.set(0,1.6,0);
+const rig = new T.Group(); rig.add(camera); scene.add(rig);
+const renderer = new T.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+scene.add(new T.HemisphereLight(0xffffff, 0x557744, 1));
+
+function mesh(geo, color, x=0, y=0, z=0, parent=scene){
+  const m = new T.Mesh(geo, new T.MeshLambertMaterial({color}));
+  m.position.set(x,y,z); parent.add(m); return m;
+}
+const ball = (r,c,x,y,z,p) => mesh(new T.SphereGeometry(r,20,14), c, x,y,z,p);
+
+// world
+mesh(new T.CircleGeometry(30,48), 0x6abe58).rotation.x = -Math.PI/2;
+scene.fog.near = 30; scene.fog.far = 80;
+const sun = new T.DirectionalLight(0xfff2cc,.5); sun.position.set(5,10,3); scene.add(sun);
+const rocks = [[4,-5,2],[-6,-3,1.5],[0,-11,3],[8,4,2.5],[-8,7,2],[3,9,1.2]];
+const MOSS=0x3f8f3a, STONE=0x8f8a7a, WOOD=0x8a5a3b, WATER=0x2fa8f0;
+let seed=7; const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+const spot = (min,max) => { const a=rnd()*6.283, d=min+rnd()*(max-min); return [Math.cos(a)*d, Math.sin(a)*d]; };
+const world = new T.Group();
+const add = (geo,c,x,y,z) => mesh(geo,c,x,y,z,world);
+function rock(r,c,x,y,z,sy=1,detail=1,rough=.14){
+  const geo = new T.IcosahedronGeometry(r,detail), p = geo.attributes.position, v = V();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    v.multiplyScalar(1+rough*Math.sin(v.x*12.9+v.y*78.2+v.z*37.7));
+    p.setXYZ(i,v.x,v.y,v.z);
+  }
+  const m = add(geo,c,x,y,z); m.scale.y = sy; return m;
+}
+const cyl = (top,bottom,h,c,x,y,z,n=6) => add(new T.CylinderGeometry(top,bottom,h,n),c,x,y,z);
+function palm(x,z,y=0){
+  const h = 2.5+rnd()*1.5;
+  cyl(.1,.2,h,WOOD,x,y+h/2,z,5);
+  for(let i=0;i<6;i++){
+    const a=i*1.047, leaf=rock(.8,0x2f9e57,x+Math.cos(a)*.6,y+h,z+Math.sin(a)*.6,.2,0);
+    leaf.scale.z=.4; leaf.rotation.y=-a;
+  }
+}
+// ground patches
+for(let i=0;i<70;i++){
+  const [x,z]=spot(0,23), r=.6+rnd()*1.8;
+  cyl(r,r,.02,[0x77cc4f,0x4fae48,0xc2a56b,0xa9a493][i%4],x,(i%4)*.002,z,7);
+}
+// boulders
+rocks.forEach(([x,z,r]) => { rock(r,STONE,x,0,z,1,1,.05); rock(r*.45,MOSS,x+r*.2,r*.82,z,.4); });
+// giant sleeping tortoise (climbable)
+rocks.push([10,-13,4],[10,-8.4,1.5]);
+rock(4,MOSS,10,0,-13,1,2,.05);
+rock(1.6,STONE,10,.6,-8.4,.8,1,.05);
+for(const s of [-1,1]){
+  add(new T.BoxGeometry(.5,.1,.1),0x24324a,10+s*.7,1.4,-7.35);
+  for(const t of [-1,1]) rock(1.1,STONE,10+s*3.6,.3,-13+t*2.6,.7);
+}
+palm(11,-14,3.8);
+// cliff walls
+for(let i=0;i<34;i++){
+  const a=i/34*6.283, x=Math.cos(a)*26.5, z=Math.sin(a)*26.5, sy=1.3+rnd()*1.5;
+  rock(3.2,0x7a4f38,x,1,z,sy);
+  rock(2.8,MOSS,x,1+2.7*sy,z,.45);
+}
+// waterfall and river
+add(new T.BoxGeometry(.4,7,2.4),WATER,-22.5,3.5,-6);
+for(let i=0;i<8;i++) rock(.45,0xffffff,-22.1,.2,-7.2+i*.35,1,0);
+const river = [[-22.5,-6],[-16,-4],[-12,-8],[-7,-7],[-3,-15],[-5,-23]];
+river.forEach(([x,z],i)=>{
+  cyl(1.1,1.1,.07,WATER,x,0,z,10);
+  if(!i) return;
+  const [px,pz]=river[i-1], dx=x-px, dz=z-pz;
+  add(new T.BoxGeometry(Math.hypot(dx,dz),.06,2.2),WATER,(x+px)/2,0,(z+pz)/2).rotation.y=Math.atan2(-dz,dx);
+});
+// plants, mushrooms, crystals, clouds
+for(let i=0;i<18;i++) palm(...spot(13,22));
+for(let i=0;i<10;i++){
+  const [x,z]=spot(9,21), h=.6+rnd();
+  cyl(.15,.25,h,0xf2e6cf,x,h/2,z);
+  rock(.7,0xf28c38,x,h,z,.5,1,.04);
+}
+for(let i=0;i<160;i++){
+  const [x,z]=spot(1,22);
+  add(new T.ConeGeometry(.09,.3,4),0x3f9e42,x,groundAt(x,z)+.12,z);
+  if(i%3===0) rock(.07,i%2?0xffd23f:0xffffff,x+.2,groundAt(x+.2,z)+.1,z,1,0);
+}
+for(let i=0;i<8;i++){
+  const c=add(new T.OctahedronGeometry(.4),0x66e0ff,15+rnd()*2,.6,8+rnd()*2);
+  c.scale.y=2+rnd()*2; c.rotation.z=rnd()-.5;
+}
+for(let i=0;i<9;i++){
+  const a=i*.7, x=Math.cos(a)*45, z=Math.sin(a)*45, y=17+rnd()*6;
+  for(let j=-1;j<2;j++) rock(3-Math.abs(j),0xffffff,x+j*3,y,z,.6);
+}
+// merge by colour so the Quest only draws a few objects
+world.updateMatrixWorld(true);
+const bins = {};
+world.traverse(o=>{
+  if(!o.isMesh) return;
+  const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+  g.applyMatrix4(o.matrixWorld);
+  const c = o.material.color.getHex();
+  (bins[c] = bins[c] || []).push(...g.attributes.position.array);
+});
+for(const c in bins){
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(bins[c],3));
+  g.computeVertexNormals();
+  const m = mesh(g,+c);
+  if(+c===0xffffff) m.material = new T.MeshBasicMaterial({color:0xffffff});
+}
+function groundAt(x,z){
+  let h=0;
+  for(const [rx,rz,r] of rocks){
+    const d=(x-rx)**2+(z-rz)**2;
+    if(d<r*r) h=Math.max(h,Math.sqrt(r*r-d));
+  }
+  return h;
+}
+
+// dinos, eggs and berries
+const species = [
+  {name:'Frostback', c:0x8fd8ff, s:0xffffff, tall:1.9, home:[-13,3]},
+  {name:'Embertail', c:0xe8553a, s:0xffc21f, tall:1, home:[14,-1]},
+  {name:'Mossjaw', c:0x5f9e3f, s:0xf2e6cf, tall:.7, home:[-1,16]}
+];
+function dino(sp){
+  const g = new T.Group();
+  ball(.3,sp.c,0,.45,0,g).scale.z=1.4;
+  ball(.22,sp.c,0,.8,-.4,g);
+  ball(.14,sp.c,0,.72,-.6,g).scale.y=.7;
+  mesh(new T.ConeGeometry(.2,.7,8),sp.c,0,.42,.7,g).rotation.x=Math.PI/2;
+  for(let i=0;i<4;i++) mesh(new T.ConeGeometry(.07,.22,5),sp.s,0,.78,-.2+i*.18,g).scale.y=sp.tall;
+  for(const x of [-1,1]){
+    ball(.045,0x24324a,x*.12,.86,-.58,g);
+    for(const z of [-.2,.2]) mesh(new T.CylinderGeometry(.08,.1,.3,7),sp.c,x*.2,.15,z,g);
+  }
+  if(sp.name==='Embertail') ball(.12,sp.s,0,.42,1.07,g);
+  if(sp.name==='Mossjaw') mesh(new T.ConeGeometry(.07,.25,6),sp.s,0,.9,-.66,g);
+  g.userData = {fed:0};
+  scene.add(g); return g;
+}
+const pets = [], eggs = [];
+let hearts = 3;
+const bosses = species.map(sp => {
+  const g = dino(sp); g.scale.setScalar(3.2); g.position.set(sp.home[0],0,sp.home[1]);
+  return {g, sp, hp:8, wait:0, cool:1, hit:0};
+});
+const berries = [];
+for(let i=0;i<24;i++){
+  const a=i*2.4, d=3+(i%8)*2, x=Math.cos(a)*d, z=Math.sin(a)*d;
+  berries.push(ball(.12,0xe0245e,x,groundAt(x,z)+.25,z));
+}
+function textSprite(w){
+  const cv = document.createElement('canvas'); cv.width=1024; cv.height=128;
+  const tex = new T.CanvasTexture(cv);
+  const sp = new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false,fog:false}));
+  sp.scale.set(w,w/8,1);
+  sp.write = text => {
+    const c = cv.getContext('2d');
+    c.fillStyle='#24324a'; c.fillRect(0,0,1024,128);
+    c.fillStyle='#fff'; c.font='bold 48px system-ui'; c.textAlign='center';
+    c.fillText(text,512,80); tex.needsUpdate = true;
+  };
+  return sp;
+}
+const sign = textSprite(.8); sign.position.set(0,-.25,-1); camera.add(sign);
+const say = sign.write;
+say('Punch a big dinosaur to win its egg!');
+function dropEgg(sp,pos){
+  const e = ball(.25,sp.c,pos.x,groundAt(pos.x,pos.z)+.33,pos.z); e.scale.y=1.35;
+  for(let i=0;i<5;i++) ball(.07,sp.s,Math.cos(i*2.5)*.21,i*.07-.14,Math.sin(i*2.5)*.21,e);
+  const tag = textSprite(1.2); tag.write(sp.name+' egg'); tag.visible=false;
+  tag.position.copy(e.position).y += .65; scene.add(tag);
+  eggs.push({e, tag, sp, t:0});
+}
+
+// hands
+let riding = null;
+const hands = [0,1].map(i=>{
+  const c = renderer.xr.getController(i); rig.add(c);
+  const h = { c, prev:null, src:null, turned:false, mesh: ball(.09,0xffb38a,0,0,0,rig) };
+  c.addEventListener('connected', e => h.src = e.data);
+  c.addEventListener('selectstart', () => {
+    const p = h.mesh.getWorldPosition(V());
+    const egg = eggs.find(q => !q.t && q.e.position.distanceTo(p)<.8);
+    if(egg){ egg.t=2; say('Your egg is hatching...'); return; }
+    if(riding){ riding=null; say('You hopped off.'); return; }
+    const pet = pets.find(q => q.userData.fed>=3 && q.position.clone().setY(q.position.y+1).distanceTo(p)<2);
+    if(pet){ riding=pet; say('Riding! Look to steer. Trigger hops off.'); }
+  });
+  return h;
+});
+
+const vel = V(); const clock = new T.Clock();
+function update(dt){
+  const move = V(); let planted = 0;
+  for(const h of hands){
+    if(!h.c.visible){ h.prev=null; h.mesh.visible=false; continue; }
+    h.mesh.visible = true;
+    // longer arms so you can reach the ground while standing
+    const p = h.c.position.clone().sub(camera.position).multiplyScalar(1.7).add(camera.position);
+    const w = p.clone().applyQuaternion(rig.quaternion).add(rig.position);
+    const floor = groundAt(w.x,w.z)+.1;
+    h.mesh.position.copy(p); if(w.y<floor) h.mesh.position.y += floor-w.y;
+    if(!riding && w.y<floor && h.prev){
+      move.add(h.prev.clone().sub(p).applyQuaternion(rig.quaternion)); planted++;
+    }
+    const speed = h.prev ? p.distanceTo(h.prev)/dt : 0;
+    h.prev = p;
+
+    // snap turn with either thumbstick
+    const x = h.src && h.src.gamepad ? h.src.gamepad.axes[2]||0 : 0;
+    if(Math.abs(x)>.7 && !h.turned){
+      const before = camera.position.clone().applyQuaternion(rig.quaternion);
+      rig.rotation.y -= Math.sign(x)*Math.PI/6;
+      rig.position.add(before.sub(camera.position.clone().applyQuaternion(rig.quaternion)));
+      h.turned = true; h.prev = null;
+    } else if(Math.abs(x)<.3) h.turned = false;
+
+    // punching and feeding
+    for(const b of bosses){
+      if(b.wait>0 || b.hit>0 || speed<2.5) continue;
+      if(w.distanceTo(b.g.position.clone().setY(b.g.position.y+1.6))>1.5) continue;
+      b.hit=.5;
+      if(--b.hp>0){ say(b.sp.name+' health: '+b.hp); continue; }
+      b.g.visible=false; b.wait=15;
+      if(Math.random()<.5){ dropEgg(b.sp,b.g.position); say('You won! It dropped an egg!'); }
+      else say('You won, but no egg this time.');
+    }
+    berries.forEach(b=>{
+      if(!b.visible || b.position.distanceTo(w)>.35) return;
+      const pet = pets.find(q=>q.userData.fed<3);
+      if(!pet) return;
+      b.visible=false; setTimeout(()=>b.visible=true, 30000);
+      if(++pet.userData.fed===3){ pet.scale.setScalar(2.5); say('Fully grown! Get close and pull trigger.'); }
+      else say('Yum! Berries: '+pet.userData.fed+' of 3');
+    });
+  }
+
+  if(riding){
+    const dir = camera.getWorldDirection(V()).setY(0).normalize();
+    rig.position.addScaledVector(dir, 6*dt);
+    vel.set(0,0,0);
+  } else if(planted){
+    move.divideScalar(planted);
+    rig.position.add(move);
+    vel.copy(move).divideScalar(dt).clampLength(0,7);
+  } else {
+    vel.y -= 9.8*dt;
+    rig.position.addScaledVector(vel,dt);
+  }
+
+  // stay on the ground and inside the hollow
+  const head = camera.position.clone().applyQuaternion(rig.quaternion).add(rig.position);
+  const dist = Math.hypot(head.x,head.z);
+  if(dist>22){ rig.position.x -= head.x*(1-22/dist); rig.position.z -= head.z*(1-22/dist); }
+  const g = groundAt(head.x,head.z);
+  if(riding){
+    riding.position.set(head.x, g, head.z);
+    riding.rotation.y = Math.atan2(-riding.userData.lx+head.x || 0, -riding.userData.lz+head.z || 0)+Math.PI;
+    riding.userData.lx = head.x; riding.userData.lz = head.z;
+    rig.position.y = g + .8 + Math.abs(Math.sin(clock.elapsedTime*8))*.08;
+  } else if(rig.position.y<=g){
+    rig.position.y = g; vel.y = Math.max(0,vel.y);
+    if(!planted){ vel.x *= .85; vel.z *= .85; }
+  }
+
+  // eggs
+  const at = hands.filter(h=>h.mesh.visible).map(h=>h.mesh.getWorldPosition(V()));
+  for(let i=eggs.length-1;i>=0;i--){
+    const q=eggs[i];
+    q.tag.visible = at.some(p=>p.distanceTo(q.e.position)<.8);
+    if(!q.t) continue;
+    q.t-=dt; q.e.rotation.z=Math.sin(q.t*30)*.2;
+    if(q.t<=0){
+      scene.remove(q.e,q.tag); eggs.splice(i,1);
+      const pet=dino(q.sp); pet.position.copy(q.e.position); pets.push(pet);
+      say('A baby '+q.sp.name+'! Feed it 3 berries.');
+    }
+  }
+  // bosses
+  for(const b of bosses){
+    const g=b.g;
+    if(b.wait>0){
+      b.wait-=dt;
+      if(b.wait<=0){ b.hp=8; b.cool=1; g.visible=true; g.position.set(b.sp.home[0],0,b.sp.home[1]); }
+      continue;
+    }
+    b.hit-=dt; b.cool-=dt;
+    g.scale.setScalar(b.hit>.35 ? 3.5 : 3.2);
+    const d = Math.hypot(head.x-g.position.x, head.z-g.position.z), chase = d<9;
+    const to = V((chase?head.x:b.sp.home[0])-g.position.x, 0, (chase?head.z:b.sp.home[1])-g.position.z);
+    const len = to.length();
+    if(len>.2) g.rotation.y = Math.atan2(-to.x,-to.z);
+    if(len>(chase?1.9:.2)) g.position.addScaledVector(to.normalize(),1.8*dt);
+    g.position.y = groundAt(g.position.x,g.position.z);
+    if(d>2.4 || rig.position.y-g.position.y>2) b.cool=Math.max(b.cool,1);
+    else if(b.cool<=0){
+      b.cool=2.5; riding=null; hearts--;
+      const away = V(head.x-g.position.x,0,head.z-g.position.z).normalize();
+      vel.set(away.x*6,4,away.z*6); rig.position.addScaledVector(away,.5); rig.position.y+=.2;
+      if(hearts>0) say('Ouch! Hearts left: '+hearts);
+      else { hearts=3; b.hp=8; rig.position.set(0,0,0); vel.set(0,0,0); say('Knocked out! Back to the start.'); }
+    }
+  }
+  // pets follow you
+  pets.forEach((q,i)=>{
+    if(q===riding) return;
+    const to = V(head.x-q.position.x,0,head.z-q.position.z), d = to.length();
+    if(d>2.5+i*.6){
+      q.position.addScaledVector(to.normalize(), 2.5*dt);
+      q.rotation.y = Math.atan2(-to.x,-to.z);
+    }
+    q.position.y = groundAt(q.position.x,q.position.z);
+  });
+}
+
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(), .05);
+  if(renderer.xr.isPresenting && dt>0) update(dt);
+  renderer.render(scene,camera);
+});
+
+const btn = document.getElementById('go');
+btn.onclick = async () => {
+  try{
+    const s = await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    await renderer.xr.setSession(s);
+  }catch(e){ btn.textContent = 'Open this on your Quest to play in VR'; }
+};
+</script>
+</body>
+</html>
