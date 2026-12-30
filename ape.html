@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hatch Hollow</title>
+<style>
+body{margin:0;overflow:hidden;font:18px system-ui,sans-serif;background:#8fd3f4}
+#panel{position:fixed;left:16px;bottom:16px;background:#24324a;color:#fff;padding:16px;border-radius:12px;max-width:320px}
+button{font:inherit;font-weight:700;background:#ffd23f;border:0;border-radius:8px;padding:10px 20px}
+</style>
+</head>
+<body>
+<div id="panel"><p>Hatch Hollow: swing your arms to move, punch big dinosaurs to win their eggs. (APE VERSION)</p><button id="go">Enter VR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T = THREE, V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
+const scene = new T.Scene();
+scene.background = new T.Color(0x8fd3f4);
+scene.fog = new T.Fog(0x8fd3f4, 20, 60);
+const camera = new T.PerspectiveCamera(75, innerWidth/innerHeight, .05, 100);
+camera.position.set(0,1.6,0);
+const rig = new T.Group(); rig.add(camera); scene.add(rig);
+const renderer = new T.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+scene.add(new T.HemisphereLight(0xffffff, 0x557744, 1));
+
+function mesh(geo, color, x=0, y=0, z=0, parent=scene){
+  const m = new T.Mesh(geo, new T.MeshLambertMaterial({color}));
+  m.position.set(x,y,z); parent.add(m); return m;
+}
+const ball = (r,c,x,y,z,p) => mesh(new T.SphereGeometry(r,20,14), c, x,y,z,p);
+
+// world
+mesh(new T.CircleGeometry(40,48), 0x6abe58).rotation.x = -Math.PI/2;
+scene.fog.near = 35; scene.fog.far = 95;
+const sun = new T.DirectionalLight(0xfff2cc,.5); sun.position.set(5,10,3); scene.add(sun);
+const rocks = [[4,-5,2],[-6,-3,1.5],[0,-11,3],[8,4,2.5],[-8,7,2],[3,9,1.2]];
+const MOSS=0x3f8f3a, STONE=0x8f8a7a, WOOD=0x8a5a3b, WATER=0x2fa8f0;
+let seed=7; const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+const spot = (min,max) => { const a=rnd()*6.283, d=min+rnd()*(max-min); return [Math.cos(a)*d, Math.sin(a)*d]; };
+const world = new T.Group();
+const add = (geo,c,x,y,z) => mesh(geo,c,x,y,z,world);
+function rock(r,c,x,y,z,sy=1,detail=1,rough=.14){
+  const geo = new T.IcosahedronGeometry(r,detail), p = geo.attributes.position, v = V();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    v.multiplyScalar(1+rough*Math.sin(v.x*12.9+v.y*78.2+v.z*37.7));
+    p.setXYZ(i,v.x,v.y,v.z);
+  }
+  const m = add(geo,c,x,y,z); m.scale.y = sy; return m;
+}
+const cyl = (top,bottom,h,c,x,y,z,n=6) => add(new T.CylinderGeometry(top,bottom,h,n),c,x,y,z);
+function palm(x,z,y=0){
+  const h = 2.5+rnd()*1.5;
+  cyl(.1,.2,h,WOOD,x,y+h/2,z,5);
+  for(let i=0;i<6;i++){
+    const a=i*1.047, leaf=rock(.8,0x2f9e57,x+Math.cos(a)*.6,y+h,z+Math.sin(a)*.6,.2,0);
+    leaf.scale.z=.4; leaf.rotation.y=-a;
+  }
+}
+// ground patches
+for(let i=0;i<110;i++){
+  const [x,z]=spot(0,31), r=.6+rnd()*1.8;
+  cyl(r,r,.02,[0x77cc4f,0x4fae48,0xc2a56b,0xa9a493][i%4],x,(i%4)*.002,z,7);
+}
+// boulders
+rocks.forEach(([x,z,r]) => { rock(r,STONE,x,0,z,1,1,.05); rock(r*.45,MOSS,x+r*.2,r*.82,z,.4); });
+// giant sleeping tortoise (climbable)
+rocks.push([10,-13,4],[10,-8.4,1.5]);
+rock(4,MOSS,10,0,-13,1,2,.05);
+rock(1.6,STONE,10,.6,-8.4,.8,1,.05);
+for(const s of [-1,1]){
+  add(new T.BoxGeometry(.5,.1,.1),0x24324a,10+s*.7,1.4,-7.35);
+  for(const t of [-1,1]) rock(1.1,STONE,10+s*3.6,.3,-13+t*2.6,.7);
+}
+palm(11,-14,3.8);
+// cliff walls
+for(let i=0;i<44;i++){
+  const a=i/44*6.283, x=Math.cos(a)*34.5, z=Math.sin(a)*34.5, sy=1.3+rnd()*1.5;
+  rock(3.2,0x7a4f38,x,1,z,sy);
+  rock(2.8,MOSS,x,1+2.7*sy,z,.45);
+}
+// waterfall and river
+add(new T.BoxGeometry(.4,7,2.4),WATER,-30.5,3.5,-6);
+for(let i=0;i<8;i++) rock(.45,0xffffff,-30.1,.2,-7.2+i*.35,1,0);
+const river = [[-30.5,-6],[-23,-7],[-16,-4],[-12,-8],[-7,-7],[-3,-15],[-5,-23],[-7,-31]];
+river.forEach(([x,z],i)=>{
+  cyl(1.1,1.1,.07,WATER,x,0,z,10);
+  if(!i) return;
+  const [px,pz]=river[i-1], dx=x-px, dz=z-pz;
+  add(new T.BoxGeometry(Math.hypot(dx,dz),.06,2.2),WATER,(x+px)/2,0,(z+pz)/2).rotation.y=Math.atan2(-dz,dx);
+});
+// a home area for each boss
+const zones = [[-19,8,0xeaf6ff,'Frostback snowfield'],[20,-2,0x4d3b3b,'Embertail lava land'],[-2,22,0x2f7d3a,'Mossjaw jungle']];
+const inZone = (x,z) => zones.some(q => Math.hypot(x-q[0],z-q[1])<8);
+zones.forEach(([x,z,c,name])=>{
+  cyl(7,7,.02,c,x,.012,z,14);
+  const d=Math.hypot(x,z);
+  for(let i=3;i<d-6;i+=1.6) cyl(.8,.8,.02,0xd9b679,x*i/d+rnd()*.4,.008,z*i/d,8);
+  const tag=textSprite(7); tag.write(name); tag.position.set(x,6,z); scene.add(tag);
+});
+for(let i=0;i<14;i++){
+  const a=i*.449, r=6+rnd()*1.5, cx=Math.cos(a)*r, cz=Math.sin(a)*r;
+  add(new T.ConeGeometry(.5,1.5+rnd()*2,5),0xbfeaff,-19+cx,.7,8+cz);
+  rock(.4+rnd()*.6,0x3a2e2e,20+cx,.2,-2+cz);
+  palm(-2+cx,22+cz);
+}
+for(let i=0;i<6;i++) cyl(.5+rnd()*.6,1,.02,0xff6a00,16+rnd()*8,.02,-6+rnd()*8,9);
+cyl(1.5,4.5,12,0x4d3b3b,32.5,5,-7,10);
+cyl(1.4,1.4,.3,0xff6a00,32.5,11.1,-7,10);
+for(let i=0;i<3;i++) rock(1+i*.4,0x9a9a9a,32.5-i*.5,12.5+i*1.8,-7,1,0);
+// home camp
+cyl(6,6,.02,0xd9b679,0,.014,0,24);
+for(const [x,z] of [[0,-7],[7,0],[-5.5,5]]){
+  cyl(1.3,1.3,1.8,0xf2e6cf,x,.9,z,8); add(new T.ConeGeometry(1.9,1.4,8),0xa86b32,x,2.5,z);
+  add(new T.BoxGeometry(.7,1.2,.7),0x24324a,x-x/Math.hypot(x,z),.6,z-z/Math.hypot(x,z));
+}
+add(new T.ConeGeometry(.35,.7,6),0xff6a00,0,.35,-3.5);
+for(let i=0;i<7;i++) rock(.2,STONE,Math.cos(i*.9)*.55,.1,-3.5+Math.sin(i*.9)*.55,1,0);
+// nest and skull rock
+add(new T.TorusGeometry(.55,.16,6,12),WOOD,2.5,.14,-2).rotation.x=Math.PI/2;
+cyl(.8,.9,.12,STONE,-3,.06,2,10);
+cyl(.35,.35,.02,0xf2e6cf,-3,.13,1.9,12);
+add(new T.BoxGeometry(.4,.02,.25),0xf2e6cf,-3,.13,2.25);
+for(const x of [-.13,.13]) cyl(.09,.09,.02,0x24324a,-3+x,.145,1.9,8);
+for(const [x,z,t] of [[2.5,-2,'Hatching nest'],[-3,2,'Dino inventory']]){ const n=textSprite(1.6); n.write(t); n.position.set(x,2.4,z); scene.add(n); }
+// plants, mushrooms, crystals, clouds
+for(let i=0;i<34;i++){ const [x,z]=spot(13,30); if(!inZone(x,z)) palm(x,z); }
+for(let i=0;i<10;i++){
+  const [x,z]=spot(9,29), h=.6+rnd();
+  cyl(.15,.25,h,0xf2e6cf,x,h/2,z);
+  rock(.7,0xf28c38,x,h,z,.5,1,.04);
+}
+for(let i=0;i<260;i++){
+  const [x,z]=spot(1,30);
+  if(inZone(x,z)) continue;
+  add(new T.ConeGeometry(.09,.3,4),0x3f9e42,x,groundAt(x,z)+.12,z);
+  if(i%3===0) rock(.07,i%2?0xffd23f:0xffffff,x+.2,groundAt(x+.2,z)+.1,z,1,0);
+}
+for(let i=0;i<8;i++){
+  const c=add(new T.OctahedronGeometry(.4),0x66e0ff,15+rnd()*2,.6,8+rnd()*2);
+  c.scale.y=2+rnd()*2; c.rotation.z=rnd()-.5;
+}
+for(let i=0;i<9;i++){
+  const a=i*.7, x=Math.cos(a)*45, z=Math.sin(a)*45, y=17+rnd()*6;
+  for(let j=-1;j<2;j++) rock(3-Math.abs(j),0xffffff,x+j*3,y,z,.6);
+}
+// merge by colour so the Quest only draws a few objects
+world.updateMatrixWorld(true);
+const bins = {};
+world.traverse(o=>{
+  if(!o.isMesh) return;
+  const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+  g.applyMatrix4(o.matrixWorld);
+  const c = o.material.color.getHex();
+  (bins[c] = bins[c] || []).push(...g.attributes.position.array);
+});
+for(const c in bins){
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(bins[c],3));
+  g.computeVertexNormals();
+  const m = mesh(g,+c);
+  if(+c===0xffffff || +c===0xff6a00) m.material = new T.MeshBasicMaterial({color:+c});
+}
+function groundAt(x,z){
+  let h=0;
+  for(const [rx,rz,r] of rocks){
+    const d=(x-rx)**2+(z-rz)**2;
+    if(d<r*r) h=Math.max(h,Math.sqrt(r*r-d));
+  }
+  return h;
+}
+
+// dinos, eggs and berries
+const species = [
+  {name:'Frostback', c:0x8fd8ff, s:0xffffff, tall:1.9, home:[-19,8]},
+  {name:'Embertail', c:0xe8553a, s:0xffc21f, tall:1, home:[20,-2]},
+  {name:'Mossjaw', c:0x5f9e3f, s:0xf2e6cf, tall:.7, home:[-2,22]}
+];
+function dino(sp){
+  const g = new T.Group();
+  const joint = (x,y,z) => { const j=new T.Group(); j.position.set(x,y,z); g.add(j); return j; };
+  ball(.3,sp.c,0,.45,0,g).scale.z=1.4;
+  const neck = joint(0,.65,-.3), tail = joint(0,.42,.4), legs = [];
+  ball(.22,sp.c,0,.15,-.1,neck);
+  ball(.14,sp.c,0,.07,-.3,neck).scale.y=.7;
+  mesh(new T.ConeGeometry(.2,.7,8),sp.c,0,0,.3,tail).rotation.x=Math.PI/2;
+  for(let i=0;i<4;i++) mesh(new T.ConeGeometry(.07,.22,5),sp.s,0,.78,-.2+i*.18,g).scale.y=sp.tall;
+  for(const x of [-1,1]){
+    ball(.045,0x24324a,x*.12,.21,-.28,neck);
+    for(const z of [-.2,.2]){
+      const leg = joint(x*.2,.3,z);
+      mesh(new T.CylinderGeometry(.08,.1,.3,7),sp.c,0,-.15,0,leg);
+      leg.userData.offset = x*z>0 ? 0 : Math.PI;
+      legs.push(leg);
+    }
+  }
+  if(sp.name==='Embertail') ball(.12,sp.s,0,0,.67,tail);
+  if(sp.name==='Mossjaw') mesh(new T.ConeGeometry(.07,.25,6),sp.s,0,.25,-.36,neck);
+  g.userData = {fed:0, neck, tail, legs, step:0, amp:0, last:null};
+  scene.add(g); return g;
+}
+function animate(g,dt){
+  const u=g.userData, t=clock.elapsedTime;
+  const moved = u.last ? Math.hypot(g.position.x-u.last.x, g.position.z-u.last.z) : 0;
+  u.last = g.position.clone();
+  u.step += Math.min(moved/(g.scale.x*.12), .5);
+  u.amp += ((moved>.003?1:0)-u.amp)*Math.min(1,dt*8);
+  u.legs.forEach(l => l.rotation.x = Math.sin(u.step+l.userData.offset)*.7*u.amp);
+  u.tail.rotation.y = Math.sin(u.step*.5)*.35*u.amp + Math.sin(t*2)*.1;
+  u.neck.rotation.x = Math.sin(u.step*2)*.1*u.amp + Math.sin(t*1.5)*.05;
+  g.position.y += Math.abs(Math.sin(u.step))*.04*g.scale.x*u.amp;
+}
+const pets=[], eggs=[], foods=[], gems=[];
+let hearts=3, active=null, gemCount=0, riding=null;
+const bosses = species.map(sp=>{
+  const g=dino(sp); g.scale.setScalar(3.2); g.position.set(sp.home[0],0,sp.home[1]);
+  return {g,sp,hp:8,wait:0,cool:1,hit:0};
+});
+function textSprite(w){
+  const cv=document.createElement('canvas'); cv.width=1024; cv.height=128;
+  const tex=new T.CanvasTexture(cv);
+  const sp=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false,fog:false}));
+  sp.scale.set(w,w/8,1);
+  let last;
+  sp.write=text=>{
+    if(text===last) return; last=text;
+    const c=cv.getContext('2d');
+    c.fillStyle='#24324a'; c.fillRect(0,0,1024,128);
+    c.fillStyle='#fff'; c.font='bold 46px system-ui'; c.textAlign='center';
+    c.fillText(text,512,80); tex.needsUpdate=true;
+  };
+  return sp;
+}
+const sign=textSprite(.8); sign.position.set(0,-.25,-1); camera.add(sign);
+const say=t=>sign.write(t);
+const need = l => 2+Math.floor(l/5);
+function setSize(q){ const l=q.userData.level; q.scale.setScalar(l<5 ? .55+l*.05 : 1.7+(l-5)*.009); }
+function save(){
+  try{ localStorage.hatch=JSON.stringify({gemCount, active:pets.indexOf(active),
+    pets:pets.map(q=>[q.userData.sp,q.userData.level,q.userData.xp])}); }catch(e){}
+}
+function newPet(i,level=0,xp=0){
+  const q=dino(species[i]); Object.assign(q.userData,{sp:i,level,xp,row:textSprite(1.1)});
+  mesh(new T.TorusGeometry(.17,.035,6,14),0xc9302c,0,.62,-.29,q).rotation.x=1;
+  ball(.05,0xffd23f,0,.52,-.45,q);
+  q.userData.row.visible=false; scene.add(q.userData.row);
+  setSize(q); q.visible=false; pets.push(q); return q;
+}
+try{
+  const d=JSON.parse(localStorage.hatch); gemCount=d.gemCount;
+  d.pets.forEach(a=>newPet(...a));
+  if(pets[d.active]){ active=pets[d.active]; active.visible=true; active.position.set(1,0,1); }
+}catch(e){}
+say('Punch a big dinosaur to win its egg!');
+function dropEgg(sp,pos){
+  const e=ball(.25,sp.c,pos.x,groundAt(pos.x,pos.z)+.33,pos.z); e.scale.y=1.35;
+  for(let i=0;i<5;i++) ball(.07,sp.s,Math.cos(i*2.5)*.21,i*.07-.14,Math.sin(i*2.5)*.21,e);
+  const tag=textSprite(1.4); tag.visible=false; scene.add(tag);
+  eggs.push({e,tag,sp,hits:0,nested:false,sit:0});
+}
+function dropFood(x,z,kind){
+  const m=new T.Group(); m.position.set(x,groundAt(x,z)+.15,z); scene.add(m);
+  const bar=(len,c,px,py)=>{ mesh(new T.CylinderGeometry(.035,.035,len,6),c,px,py,0,m).rotation.z=Math.PI/2; };
+  if(kind===1){ ball(.13,0xa8541f,-.06,0,0,m).scale.x=1.4; bar(.2,0xfff4dc,.18,0); }
+  else if(kind===2){ bar(.4,0xfff4dc,0,.09); for(let i=-1;i<2;i++) mesh(new T.BoxGeometry(.08,.22,.08),0xb5462f,i*.13,0,0,m); }
+  else { bar(.36,0xffffff,0,0); for(const a of [-.2,.2]) for(const b of [-.04,.04]) ball(.055,0xffffff,a,b,0,m); }
+  foods.push({m,xp:kind});
+}
+const chickens=[...Array(10)].map(()=>{
+  const g=new T.Group(); scene.add(g);
+  ball(.22,0xffffff,0,.32,0,g); ball(.13,0xffffff,0,.55,-.17,g);
+  mesh(new T.ConeGeometry(.05,.12,5),0xffa000,0,.54,-.33,g).rotation.x=-Math.PI/2;
+  ball(.05,0xd62828,0,.69,-.17,g);
+  for(const x of [-.08,.08]) mesh(new T.CylinderGeometry(.025,.025,.18,5),0xffa000,x,.09,0,g);
+  const c={g,hp:2,cool:0,wait:0,to:V()};
+  const [x,z]=spot(3,9); g.position.set(x,0,z); c.to.copy(g.position); return c;
+});
+// ape avatar
+const FUR=0x3c7a96, SKIN=0xffe0b2, INK=0x24324a, UP=V(0,1,0);
+const box=(w,h,d,c,x,y,z,parent)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,parent);
+function makeHand(parent){
+  const g=new T.Group(), joints=[]; parent.add(g);
+  box(.07,.13,.11,SKIN,0,0,0,g); box(.08,.14,.07,FUR,.005,0,.09,g);
+  const finger=(x,y,z,base)=>{
+    const a=new T.Group(), b=new T.Group(); a.position.set(x,y,z); b.position.z=-.07; g.add(a); a.add(b);
+    box(.042,.036,.075,SKIN,0,0,-.035,a); box(.038,.032,.065,SKIN,0,0,-.03,b);
+    a.userData.base=base; b.userData.base=0; joints.push(a,b);
+  };
+  for(const y of [-.044,0,.044]) finger(-.01,y,-.055,0);
+  finger(-.04,.08,.01,.5);
+  g.userData.curl=v=>joints.forEach(j=>j.rotation.y=j.userData.base+v*1.4);
+  return g;
+}
+function makeBody(parent,full){
+  const g=new T.Group(); parent.add(g);
+  ball(.24,FUR,0,-.55,.12,g).scale.set(1.25,1.1,.85);
+  ball(.15,SKIN,0,-.57,-.05,g).scale.z=.5;
+  ball(.19,FUR,0,-.85,.14,g);
+  if(full){
+    ball(.22,FUR,0,0,.04,g); ball(.17,SKIN,0,-.04,-.08,g).scale.z=.7;
+    for(const x of [-1,1]){
+      ball(.09,FUR,x*.24,.04,.03,g); ball(.05,SKIN,x*.25,.04,-.04,g);
+      ball(.045,0xffffff,x*.065,.02,-.19,g); ball(.022,INK,x*.065,.02,-.232,g);
+      mesh(new T.CylinderGeometry(.09,.08,.6,8),FUR,x*.13,-1.25,.12,g);
+    }
+    box(.1,.02,.02,INK,0,-.1,-.19,g);
+    mesh(new T.ConeGeometry(.07,.2,6),0xff8c1a,0,.27,0,g).rotation.x=-.4;
+  }
+  const arms=[0,1].map(()=>mesh(new T.CylinderGeometry(.065,.085,1,8),FUR,0,0,0,g));
+  return {g,arms};
+}
+function stretch(arm,side,end){
+  const start=V(side*.25,-.42,.1), d=end.clone().sub(start), len=d.length();
+  arm.position.copy(start).addScaledVector(d,.5); arm.scale.y=len;
+  arm.quaternion.setFromUnitVectors(UP,d.divideScalar(len||1));
+}
+const me=makeBody(rig,false), buddy=makeBody(scene,true);
+buddy.g.position.set(-2.6,1.6,-4); buddy.g.rotation.y=Math.PI;
+const buddyHands=[0,1].map(()=>makeHand(buddy.g));
+const youTag=textSprite(1); youTag.write("That's you!"); youTag.position.set(-2.6,2.35,-4); scene.add(youTag);
+
+const hands=[0,1].map(i=>{
+  const c=renderer.xr.getController(i); rig.add(c);
+  const h={c,prev:null,src:null,turned:false,held:null,side:i?1:-1,curl:0,mesh:makeHand(rig)};
+  h.mesh.scale.x=h.side;
+  c.addEventListener('connected',e=>{ h.src=e.data; h.side=e.data.handedness==='left'?-1:1; h.mesh.scale.x=h.side; });
+  const grab=()=>{
+    if(h.held) return;
+    const p=h.mesh.getWorldPosition(V());
+    if(riding){ riding=null; say('You hopped off.'); return; }
+    const row=pets.find(q=>q.userData.row.visible && q.userData.row.position.distanceTo(p)<.3);
+    if(row){
+      if(active) active.visible=false;
+      active = active===row ? null : row;
+      if(active){ active.visible=true; active.position.set(-2,0,1); }
+      save(); return;
+    }
+    const egg=eggs.find(q=>!q.nested && q.e.position.distanceTo(p)<.6);
+    if(egg){ h.held={type:'egg',o:egg}; return; }
+    const food=foods.find(f=>f.m.position.distanceTo(p)<.5);
+    if(food){ h.held={type:'food',o:food}; return; }
+    if(active && active.position.clone().setY(active.position.y+.5*active.scale.x).distanceTo(p)<.4+.5*active.scale.x){
+      if(active.userData.level<5) h.held={type:'pet',o:active};
+      else { riding=active; say('Riding! Look to steer.'); }
+    }
+  };
+  const drop=()=>{
+    const d=h.held; if(!d) return; h.held=null;
+    const obj=d.type==='egg'?d.o.e:d.type==='food'?d.o.m:d.o;
+    const {x,z}=obj.position;
+    obj.position.y=groundAt(x,z)+(d.type==='egg'?.33:d.type==='food'?.15:0);
+    if(d.type==='egg' && Math.hypot(x-2.5,z+2)<1){
+      if(d.o.hits<7) say('Bonk 7 chickens with this egg first!');
+      else if(eggs.some(q=>q.nested)) say('The nest is full.');
+      else { d.o.nested=true; obj.position.set(2.5,.35,-2); say('Now sit or crouch on the egg!'); }
+    }
+  };
+  for(const n of ['selectstart','squeezestart']) c.addEventListener(n,grab);
+  for(const n of ['selectend','squeezeend']) c.addEventListener(n,drop);
+  return h;
+});
+
+const vel=V(), clock=new T.Clock();
+function update(dt){
+  const move=V(); let planted=0;
+  for(const h of hands){
+    if(!h.c.visible){ h.prev=null; h.mesh.visible=false; continue; }
+    h.mesh.visible=true;
+    const p=h.c.position.clone().sub(camera.position).multiplyScalar(1.7).add(camera.position);
+    const w=p.clone().applyQuaternion(rig.quaternion).add(rig.position);
+    const floor=groundAt(w.x,w.z)+.1;
+    h.mesh.position.copy(p); if(w.y<floor) h.mesh.position.y+=floor-w.y;
+    h.mesh.quaternion.copy(h.c.quaternion);
+    const pad=h.src&&h.src.gamepad;
+    const pressed=pad?Math.max(...pad.buttons.slice(0,2).map(b=>b.value)):0;
+    const near=[...eggs.map(q=>q.e),...foods.map(f=>f.m),...(active?[active]:[])].some(o=>o.position.distanceTo(w)<.7);
+    h.curl+=(Math.max(pressed,h.held?.85:0,near?.35:0)-h.curl)*Math.min(1,dt*15);
+    h.mesh.userData.curl(h.curl);
+    if(!riding && w.y<floor && h.prev){ move.add(h.prev.clone().sub(p).applyQuaternion(rig.quaternion)); planted++; }
+    const speed=h.prev?p.distanceTo(h.prev)/dt:0;
+    h.prev=p;
+    const x=h.src&&h.src.gamepad?h.src.gamepad.axes[2]||0:0;
+    if(Math.abs(x)>.7 && !h.turned){
+      const before=camera.position.clone().applyQuaternion(rig.quaternion);
+      rig.rotation.y-=Math.sign(x)*Math.PI/6;
+      rig.position.add(before.sub(camera.position.clone().applyQuaternion(rig.quaternion)));
+      h.turned=true; h.prev=null;
+    } else if(Math.abs(x)<.3) h.turned=false;
+
+    const d=h.held;
+    if(d && d.type==='egg'){
+      d.o.e.position.copy(w);
+      const c=chickens.find(c=>!c.wait && c.cool<=0 && c.g.position.clone().setY(.4).distanceTo(w)<.55);
+      if(c && d.o.hits<7){ d.o.hits++; c.cool=1.5; say('Egg bonks: '+d.o.hits+' of 7'); }
+    } else if(d && d.type==='pet') d.o.position.set(w.x,w.y-.45*d.o.scale.x,w.z);
+    else if(d){
+      d.o.m.position.copy(w);
+      if(active && active.position.clone().setY(active.position.y+.6*active.scale.x).distanceTo(w)<.3+.4*active.scale.x){
+        const u=active.userData;
+        u.xp+=d.o.xp;
+        while(u.level<100 && u.xp>=need(u.level)){ u.xp-=need(u.level); u.level++; if(u.level===5) say('Growth spurt!'); }
+        if(u.level!==5) say('Level '+u.level+'  XP '+u.xp+'/'+need(u.level));
+        setSize(active); scene.remove(d.o.m); foods.splice(foods.indexOf(d.o),1); h.held=null; save();
+      }
+    } else if(speed>2.5){
+      for(const b of bosses){
+        if(b.wait>0||b.hit>0||w.distanceTo(b.g.position.clone().setY(b.g.position.y+1.6))>1.5) continue;
+        b.hit=.5;
+        if(--b.hp>0){ say(b.sp.name+' health: '+b.hp); continue; }
+        b.g.visible=false; b.wait=15;
+        const {x:bx,z:bz}=b.g.position;
+        for(let i=0;i<3;i++) dropFood(bx+i*.5-.5,bz+.6,2+(i%2));
+        gems.push(mesh(new T.OctahedronGeometry(.18),0x66e0ff,bx,groundAt(bx,bz)+.4,bz-.7));
+        if(Math.random()<.5){ dropEgg(b.sp,b.g.position); say('You won! It dropped an egg!'); }
+        else say('You won! No egg this time.');
+      }
+      for(const c of chickens){
+        if(c.wait||c.cool>0||c.g.position.clone().setY(.4).distanceTo(w)>.55) continue;
+        c.cool=.5;
+        if(--c.hp<=0){ c.wait=25; c.g.visible=false; dropFood(c.g.position.x,c.g.position.z,Math.random()<.7?1:2); }
+      }
+    }
+    for(let i=gems.length-1;i>=0;i--) if(gems[i].position.distanceTo(w)<.4){
+      scene.remove(gems[i]); gems.splice(i,1); say('Gems: '+(++gemCount)); save();
+    }
+  }
+
+  // bodies and arms
+  const yaw=new T.Euler().setFromQuaternion(camera.quaternion,'YXZ').y;
+  me.g.position.copy(camera.position); me.g.rotation.y=yaw;
+  buddy.g.position.y=camera.position.y;
+  hands.forEach((h,i)=>{
+    me.arms[i].visible=buddy.arms[i].visible=buddyHands[i].visible=h.mesh.visible;
+    if(!h.mesh.visible) return;
+    const local=v=>v.sub(camera.position).applyAxisAngle(UP,-yaw);
+    stretch(me.arms[i],h.side,local(V(0,0,.1).applyQuaternion(h.c.quaternion).add(h.mesh.position)));
+    const r=local(h.mesh.position.clone()); r.x*=-1;
+    buddyHands[i].position.copy(r); buddyHands[i].scale.x=-h.side; buddyHands[i].userData.curl(h.curl);
+    stretch(buddy.arms[i],-h.side,r);
+  });
+
+  if(riding){
+    rig.position.addScaledVector(camera.getWorldDirection(V()).setY(0).normalize(),6*dt); vel.set(0,0,0);
+  } else if(planted){
+    move.divideScalar(planted); rig.position.add(move); vel.copy(move).divideScalar(dt).clampLength(0,7);
+  } else { vel.y-=9.8*dt; rig.position.addScaledVector(vel,dt); }
+
+  const head=camera.position.clone().applyQuaternion(rig.quaternion).add(rig.position);
+  const dist=Math.hypot(head.x,head.z);
+  if(dist>30){ rig.position.x-=head.x*(1-30/dist); rig.position.z-=head.z*(1-30/dist); }
+  const gy=groundAt(head.x,head.z);
+  if(riding){
+    const u=riding.userData;
+    riding.position.set(head.x,gy,head.z);
+    riding.rotation.y=Math.atan2(u.lx-head.x||0,u.lz-head.z||0);
+    u.lx=head.x; u.lz=head.z;
+    rig.position.y=gy+.8;
+  } else if(rig.position.y<=gy){
+    rig.position.y=gy; vel.y=Math.max(0,vel.y);
+    if(!planted){ vel.x*=.85; vel.z*=.85; }
+  }
+
+  // eggs
+  const at=hands.filter(h=>h.mesh.visible).map(h=>h.mesh.getWorldPosition(V()));
+  for(let i=eggs.length-1;i>=0;i--){
+    const q=eggs[i];
+    q.tag.position.copy(q.e.position).y+=.6;
+    q.tag.visible=q.nested||at.some(p=>p.distanceTo(q.e.position)<.8);
+    q.tag.write(q.sp.name+' egg  '+q.hits+'/7');
+    if(!q.nested) continue;
+    const on=Math.hypot(head.x-2.5,head.z+2)<1.1 && camera.position.y<1.25;
+    q.sit=on?q.sit+dt:0;
+    if(on) say('Hatching... '+Math.ceil(20-q.sit));
+    if(q.sit>=20){
+      scene.remove(q.e,q.tag); eggs.splice(i,1);
+      const pet=newPet(species.indexOf(q.sp)); pet.position.set(2.5,0,-.8);
+      if(!active){ active=pet; pet.visible=true; say('A level 0 '+q.sp.name+'!'); }
+      else say(q.sp.name+' went to your inventory.');
+      save();
+    }
+  }
+  // inventory
+  const open=Math.hypot(head.x+3,head.z-2)<.9;
+  pets.forEach((q,i)=>{
+    const r=q.userData.row; r.visible=open;
+    r.position.set(-3+Math.floor(i/6)*1.2,.5+(i%6)*.22,1);
+    r.write(species[q.userData.sp].name+' Lv '+q.userData.level+(q===active?' (out)':''));
+  });
+  // chickens
+  for(const c of chickens){
+    c.cool-=dt;
+    if(c.wait){ c.wait=Math.max(0,c.wait-dt); if(!c.wait){ c.hp=2; c.g.visible=true; } continue; }
+    const to=c.to.clone().sub(c.g.position);
+    if(to.length()<.2){ const [x,z]=spot(2,10); c.to.set(x,0,z); continue; }
+    c.g.rotation.y=Math.atan2(-to.x,-to.z);
+    c.g.position.addScaledVector(to.normalize(),.6*dt);
+    c.g.position.y=groundAt(c.g.position.x,c.g.position.z)+Math.abs(Math.sin(clock.elapsedTime*9))*.04;
+  }
+  // bosses
+  for(const b of bosses){
+    const g=b.g;
+    if(b.wait>0){
+      b.wait-=dt;
+      if(b.wait<=0){ b.hp=8; b.cool=1; g.visible=true; g.position.set(b.sp.home[0],0,b.sp.home[1]); }
+      continue;
+    }
+    b.hit-=dt; b.cool-=dt;
+    g.scale.setScalar(b.hit>.35?3.5:3.2);
+    const d=Math.hypot(head.x-g.position.x,head.z-g.position.z), chase=d<9 && dist>11;
+    const to=V((chase?head.x:b.sp.home[0])-g.position.x,0,(chase?head.z:b.sp.home[1])-g.position.z);
+    const len=to.length();
+    if(len>.2) g.rotation.y=Math.atan2(-to.x,-to.z);
+    if(len>(chase?1.9:.2)) g.position.addScaledVector(to.normalize(),1.8*dt);
+    g.position.y=groundAt(g.position.x,g.position.z);
+    if(!chase || d>2.4 || rig.position.y-g.position.y>2) b.cool=Math.max(b.cool,1);
+    else if(b.cool<=0){
+      b.cool=2.5; riding=null; hearts--;
+      const away=V(head.x-g.position.x,0,head.z-g.position.z).normalize();
+      vel.set(away.x*6,4,away.z*6); rig.position.addScaledVector(away,.5); rig.position.y+=.2;
+      if(hearts>0) say('Ouch! Hearts left: '+hearts);
+      else { hearts=3; b.hp=8; rig.position.set(0,0,0); vel.set(0,0,0); say('Knocked out! Back to camp.'); }
+    }
+  }
+  // your dino follows you
+  if(active && active!==riding && !hands.some(h=>h.held&&h.held.o===active)){
+    const to=V(head.x-active.position.x,0,head.z-active.position.z);
+    if(to.length()>2){ active.rotation.y=Math.atan2(-to.x,-to.z); active.position.addScaledVector(to.normalize(),2.5*dt); }
+    active.position.y=groundAt(active.position.x,active.position.z);
+  }
+  for(const b of bosses) if(b.g.visible) animate(b.g,dt);
+  if(active) animate(active,dt);
+}
+
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  if(renderer.xr.isPresenting && dt>0) update(dt);
+  renderer.render(scene,camera);
+});
+const btn=document.getElementById('go');
+btn.onclick=async()=>{
+  try{ await renderer.xr.setSession(await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']})); }
+  catch(e){ btn.textContent='Open this on your Quest to play in VR'; }
+};
+</script>
+</body>
+</html>
